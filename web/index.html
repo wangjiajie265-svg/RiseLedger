@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f0" />
+    <title>RiseLedger · 累计爬升复核</title>
+    <style>
+      /* design.css */
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="23" fill="#154d3c" />
+          <path fill="#d4ee91" d="M6 31l14-19 6 8 4-6 12 17h-6l-6-9-4 6-6-8-8 11z" />
+          <path d="M14 35h20" stroke="#fffef6" stroke-width="3" /></svg
+        >RiseLedger
+      </div>
+      <nav>
+        <button id="help">计算原理</button><button id="demo">载入示例</button
+        ><button class="primary" id="open">导入 GPX ↑</button
+        ><input type="file" hidden id="file" accept=".gpx,.xml" />
+      </nav>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <small>ELEVATION STUDY　/　01</small>
+          <h1>这条轨迹，至少爬升了多少？</h1>
+        </div>
+        <div id="source"></div>
+      </div>
+      <p id="error" role="alert"></p>
+      <div class="layout">
+        <section class="sheet">
+          <div class="line">
+            <h2>海拔剖面</h2>
+            <select id="segment" aria-label="轨迹分段"></select>
+          </div>
+          <div class="key">
+            <span><i></i>记录海拔</span><span><i></i>最低爬升方案</span><span><i></i>可疑窗口</span
+            ><button id="reset">定位最大影响</button>
+          </div>
+          <canvas
+            id="plot"
+            aria-label="沿海拔读数顺序展示记录值、最低爬升方案和各个忽略窗口的影响"
+          ></canvas>
+          <div class="scrub">
+            <input id="window" type="range" min="1" max="1" step="1" aria-label="忽略窗口起点" /><span
+              id="cursor"
+            ></span>
+          </div>
+          <div id="probe" aria-live="polite"></div>
+        </section>
+        <aside>
+          <section class="result">
+            <small>GUARANTEED ASCENT</small>
+            <h2>累计爬升下界</h2>
+            <div class="value"><strong id="lower"></strong><em> m</em></div>
+            <div class="metric"><span>直接累加正高差</span><b id="raw"></b></div>
+            <div class="metric"><span>只考虑读数误差</span><b id="full"></b></div>
+            <div class="metric"><span>再允许一段失真</span><b id="delta"></b></div>
+            <p id="summary"></p>
+          </section>
+          <section class="settings">
+            <h2>误差假设</h2>
+            <label class="line"
+              >每点海拔误差
+              <span>± <input id="e" type="number" min="0" max="1000" step=".5" value="3" /> m</span></label
+            >
+            <input type="range" id="tune" aria-label="单点误差" min="0" max="20" step=".5" value="3" />
+            <label class="line"
+              >连续失真最多
+              <span><input id="k" type="number" min="0" max="100000" step="1" value="7" /> 点</span></label
+            >
+            <p>最多忽略一段内部高程。保留每段首尾。填 0 即保留全部读数。</p>
+          </section>
+        </aside>
+      </div>
+      <div class="layout lower">
+        <section class="evidence">
+          <div class="line">
+            <h2>下界来自哪些爬升段？</h2>
+            <button id="proof" class="primary">导出核验记录 ↓</button>
+          </div>
+          <p id="detail"></p>
+          <div class="labels">
+            <span>轨迹段</span><span>起止读数</span><span>记录高差</span><span>可确认爬升</span>
+          </div>
+          <div id="pairs"></div>
+          <div class="line paging">
+            <button id="back">← 上页</button><span id="page"></span><button id="next">下页 →</button>
+          </div>
+        </section>
+        <section class="sensitivity">
+          <div class="line">
+            <h2>误差敏感度</h2>
+            <small>± m</small>
+          </div>
+          <p>保持失真窗口长度不变，比较各误差假设下的全程下界。</p>
+          <div id="curve"></div>
+        </section>
+      </div>
+      <p class="privacy" id="privacy"></p>
+      <footer><span>RiseLedger　/　0.1.0</span><span>在本机计算　·　不导出经纬度和时间</span></footer>
+    </main>
+    <dialog id="guide">
+      <button id="close">关闭</button><small>FIELD NOTES</small>
+      <h2>如何解读这个数字</h2>
+      <p>
+        原始爬升是相邻读数的正高差之和。给每个记录海拔上下各留一段误差，程序寻找满足所有区间的最低爬升值。误差由你指定，结果是有条件的数学下界，实际爬升可能更高。
+      </p>
+      <p>
+        如果担心有一小段高程失真，允许忽略一个连续的内部窗口。程序逐一检查每个分段里的窗口，选择令全程下界下降最多的一处。请自行复核是否确有异常，尖峰也可能是真实地形。
+      </p>
+      <p>
+        绿色曲线是一条能达到下界的取值方案，虚线表示跨过忽略窗口的连接。列表中的各段互不重复计入。因为起点可能更高、终点可能更低，每段记录高差要减去两倍误差。
+      </p>
+      <p>
+        横轴按本段有效海拔读数排序，计数从 1 开始。各 GPX 轨迹段分开计算，段间不累计。文件仅读取轨迹点中的
+        ele 字段，跳过缺少高程的点，四舍五入到毫米。报告包含海拔序列，可能反映路线特征，分享前请检查。
+      </p>
+      <p>
+        示例是合成的 801 点剖面，含一处连续 7
+        点的抬高。导出记录包括全程最小值、所选窗口、构造曲线与独立爬升区间，可用仓库内的 Python
+        脚本核验。浏览其他窗口只影响图表。
+      </p>
+    </dialog>
+    <script>
+      /* core.js */
+    </script>
+    <script>
+      /* gpx.js */
+    </script>
+    <script>
+      /* app.js */
+    </script>
+  </body>
+</html>
